@@ -33,6 +33,22 @@ function diffView(before: string, after: string) {
   return out
 }
 
+// The editor rejects a save unless groups match the list order and radio categories have one prompt on
+export function fixGroups(list: any[], edited: { has(id: string): boolean }) {
+  let category: any = null
+  const out = list.map((b: any) => {
+    if (b.marker === 'category') { category = b; return { ...b, group: null } }
+    if (b.group === null) category = null
+    return { ...b, group: category?.id ?? null }
+  })
+  for (const c of out.filter(b => b.marker === 'category' && b.categoryMode === 'radio')) {
+    const on = out.filter(b => b.group === c.id && b.enabled)
+    const keep = on.find(b => edited.has(b.id)) ?? on[0]
+    for (const b of on) if (b !== keep) b.enabled = false
+  }
+  return out
+}
+
 export function setup(ctx: any) {
   // Drafts are kept per preset, so closing the window does not lose them
   const drafts = new Map<string, Map<string, Draft>>()
@@ -329,7 +345,7 @@ export function setup(ctx: any) {
         if (saved.error) throw new Error(`Backup failed, nothing was changed: ${saved.error}`)
         await ctx.ui.presetEditor.updatePreset((preset: any) => ({
           ...preset,
-          blocks: preset.blocks.map((b: any) => mine.has(b.id) ? { ...b, ...mine.get(b.id)!.next } : b),
+          blocks: fixGroups(preset.blocks.map((b: any) => mine.has(b.id) ? { ...b, ...mine.get(b.id)!.next } : b), mine),
         }), { immediate: true })
         await ctx.ui.presetEditor.flush()
         mine.clear()
