@@ -22,14 +22,34 @@ export function setup(ctx: any) {
   let connectionId = ''
   let note = ''
   let redraw = () => {}
-  const answers = new Map<string, { busy?: boolean; text?: string; error?: string }>()
+  type Answer = { busy: boolean; asked: string; reply: string; thought: string; text?: string; error?: string }
+  const answers = new Map<string, Answer>()
+  let prefill = ''
+  let instructionText = ''
+  let hud: any = null
+  let hudKey = ''
+  const paintHud = () => {
+    const a = answers.get(hudKey)
+    if (!hud) return
+    hud.textContent = !a ? 'The agent’s replies appear here.' :
+      `You: ${a.asked}\n\n${a.thought ? `Thinking: ${a.thought}\n\n` : ''}Agent: ${a.reply}${a.busy ? ' ▌' : ''}${a.error ? `\nError: ${a.error}` : ''}`
+    hud.scrollTop = hud.scrollHeight
+  }
   ctx.onBackendMessage((msg: any) => {
     if (msg.type === 'connections') {
       connections = msg.list ?? []
       connectionId ||= (connections.find(c => c.isDefault) ?? connections[0])?.id ?? ''
       note = msg.error ?? (connections.length ? '' : 'No connections found.')
     } else if (msg.type === 'rewrite') {
-      answers.set(msg.key, { text: msg.text, error: msg.error })
+      const a = answers.get(msg.key)
+      if (!a) return
+      a.reply += msg.token ?? ''
+      a.thought += msg.thought ?? ''
+      if (!msg.done) return paintHud()
+      a.busy = false
+      a.error = msg.error
+      // Only a complete <prompt> block becomes a suggestion
+      a.text = [...a.reply.matchAll(/<prompt>\n?([\s\S]*?)\n?<\/prompt>/g)].pop()?.[1]
     }
     redraw()
   })
@@ -145,16 +165,25 @@ export function setup(ctx: any) {
       picker.value = connectionId
       picker.onchange = () => { connectionId = picker.value }
       const instruction = el('input', box)
+      instruction.value = instructionText
+      instruction.oninput = () => { instructionText = instruction.value }
+      const starter = el('textarea', box + 'height:4em')
+      starter.placeholder = 'Prefill (optional): the first words of the agent’s reply'
+      starter.value = prefill
+      starter.oninput = () => { prefill = starter.value }
       instruction.placeholder = 'Tell the AI what to change, e.g. "make this shorter"'
       const ask = el('button', box, answer?.busy ? 'Working…' : 'Ask AI')
       ask.disabled = !!answer?.busy || !connectionId
       ask.onclick = () => {
         if (!instruction.value.trim()) return
-        answers.set(key, { busy: true })
-        ctx.sendToBackend({ type: 'rewrite', key, connectionId, instruction: instruction.value, content: content.value })
+        answers.set(key, { busy: true, asked: instruction.value, reply: prefill, thought: '' })
+        ctx.sendToBackend({ type: 'rewrite', key, connectionId, instruction: instruction.value, prefill, content: content.value })
         renderEditor()
       }
-      editor.append(picker, instruction, ask, el('div', '', answer?.error ?? note))
+      hud = el('div', box + 'max-height:30vh;min-height:6em;overflow:auto;white-space:pre-wrap')
+      hudKey = key
+      paintHud()
+      editor.append(hud, picker, instruction, starter, ask, el('div', '', note))
       if (answer?.text) {
         const suggestion = el('textarea', box + 'height:25vh;font-family:monospace')
         suggestion.value = answer.text
