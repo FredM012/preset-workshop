@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "name": "Preset Workshop",
+  "identifier": "preset_workshop",
+  "author": "Your Name",
+  "github": "https://github.com/YOUR_NAME/preset-workshop",
+  "homepage": "https://github.com/YOUR_NAME/preset-workshop",
+  "description": "A roomy workspace for editing Loom preset prompts.",
+  "permissions": ["presets", "ui_panels"],
+  "entry_frontend": "dist/frontend.js"
+}
